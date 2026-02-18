@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akira Real-Time Status Dashboard</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .dashboard-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 800px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .dashboard-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 2rem;
+            text-align: center;
+        }
+
+        .dashboard-header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .dashboard-header p {
+            opacity: 0.9;
+            font-size: 1rem;
+        }
+
+        .status-grid {
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .status-card {
+            background: #f8f9fa;
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid #e9ecef;
+            transition: all 0.3s ease;
+        }
+
+        .status-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .status-card-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 0.75rem;
+            animation: pulse 2s infinite;
+        }
+
+        .status-online {
+            background: #28a745;
+            box-shadow: 0 0 10px rgba(40, 167, 69, 0.5);
+        }
+
+        .status-offline {
+            background: #dc3545;
+            box-shadow: 0 0 10px rgba(220, 53, 69, 0.5);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .status-label {
+            font-size: 0.875rem;
+            color: #6c757d;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: #2c3e50;
+            margin-top: 0.5rem;
+        }
+
+        .status-subtitle {
+            font-size: 0.875rem;
+            color: #6c757d;
+            margin-top: 0.25rem;
+        }
+
+        .loading-state {
+            text-align: center;
+            padding: 3rem;
+            color: #6c757d;
+        }
+
+        .error-state {
+            text-align: center;
+            padding: 3rem;
+            color: #dc3545;
+        }
+
+        .last-updated {
+            text-align: center;
+            padding: 1rem 2rem 2rem;
+            color: #6c757d;
+            font-size: 0.875rem;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+
+            .dashboard-header h1 {
+                font-size: 1.5rem;
+            }
+
+            .status-grid {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+                padding: 1.5rem;
+            }
+
+            .status-value {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        function Dashboard() {
+            const [status, setStatus] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+            const [lastUpdated, setLastUpdated] = useState(null);
+
+            const fetchStatus = async () => {
+                try {
+                    const response = await fetch('/api/status');
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch status');
+                    }
+                    const data = await response.json();
+                    setStatus(data);
+                    setError(null);
+                    setLastUpdated(new Date());
+                } catch (err) {
+                    setError(err.message);
+                    setStatus(prev => prev ? { ...prev, health: 'offline' } : null);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            useEffect(() => {
+                // Initial fetch
+                fetchStatus();
+
+                // Poll every 5 seconds
+                const interval = setInterval(fetchStatus, 5000);
+
+                // Cleanup
+                return () => clearInterval(interval);
+            }, []);
+
+            const formatUptime = (seconds) => {
+                const days = Math.floor(seconds / 86400);
+                const hours = Math.floor((seconds % 86400) / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const secs = seconds % 60;
+
+                if (days > 0) {
+                    return `${days}d ${hours}h ${minutes}m ${secs}s`;
+                } else if (hours > 0) {
+                    return `${hours}h ${minutes}m ${secs}s`;
+                } else if (minutes > 0) {
+                    return `${minutes}m ${secs}s`;
+                } else {
+                    return `${secs}s`;
+                }
+            };
+
+            const formatDate = (isoString) => {
+                const date = new Date(isoString);
+                return date.toLocaleString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+            };
+
+            if (loading) {
+                return (
+                    <div className="dashboard-container">
+                        <div className="dashboard-header">
+                            <h1>Akira Status Dashboard</h1>
+                            <p>Real-Time Server Monitoring</p>
+                        </div>
+                        <div className="loading-state">
+                            <p>Loading server status...</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="dashboard-container">
+                    <div className="dashboard-header">
+                        <h1>Akira Status Dashboard</h1>
+                        <p>Real-Time Server Monitoring</p>
+                    </div>
+
+                    {error && !status && (
+                        <div className="error-state">
+                            <p>Error: {error}</p>
+                            <p>Unable to connect to server</p>
+                        </div>
+                    )}
+
+                    {status && (
+                        <>
+                            <div className="status-grid">
+                                <div className="status-card">
+                                    <div className="status-card-header">
+                                        <div className={`status-indicator ${status.health === 'online' ? 'status-online' : 'status-offline'}`}></div>
+                                        <div className="status-label">Server Health</div>
+                                    </div>
+                                    <div className="status-value">{status.health}</div>
+                                    <div className="status-subtitle">
+                                        {status.health === 'online' ? 'All systems operational' : 'Server unavailable'}
+                                    </div>
+                                </div>
+
+                                <div className="status-card">
+                                    <div className="status-card-header">
+                                        <div className="status-label">Uptime</div>
+                                    </div>
+                                    <div className="status-value">{formatUptime(status.uptime)}</div>
+                                    <div className="status-subtitle">
+                                        {status.uptime} seconds
+                                    </div>
+                                </div>
+
+                                <div className="status-card">
+                                    <div className="status-card-header">
+                                        <div className="status-label">Version</div>
+                                    </div>
+                                    <div className="status-value">v{status.version}</div>
+                                    <div className="status-subtitle">Current release</div>
+                                </div>
+
+                                <div className="status-card">
+                                    <div className="status-card-header">
+                                        <div className="status-label">Last Deploy</div>
+                                    </div>
+                                    <div className="status-value" style={{ fontSize: '1.25rem' }}>
+                                        {formatDate(status.deployTimestamp)}
+                                    </div>
+                                    <div className="status-subtitle">Server start time</div>
+                                </div>
+
+                                <div className="status-card">
+                                    <div className="status-card-header">
+                                        <div className="status-label">Request Count</div>
+                                    </div>
+                                    <div className="status-value">{status.requestCount.toLocaleString()}</div>
+                                    <div className="status-subtitle">Total requests served</div>
+                                </div>
+                            </div>
+
+                            {lastUpdated && (
+                                <div className="last-updated">
+                                    Last updated: {lastUpdated.toLocaleTimeString()}
+                                    <br />
+                                    Auto-refreshing every 5 seconds
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<Dashboard />);
+    </script>
+</body>
+</html>
